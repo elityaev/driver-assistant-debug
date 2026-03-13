@@ -1,0 +1,4 @@
+fastapi
+uvicorn[standard]
+langfuse>=3.14,<4.0
+python-dotenv

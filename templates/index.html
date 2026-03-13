@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Debug Trace Viewer</title>
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --bg-card: #16213e;
+    --bg-hover: #1a2744;
+    --border: #2a3a5c;
+    --text: #e0e0e0;
+    --text-dim: #8892a4;
+    --accent: #4fc3f7;
+    --green: #66bb6a;
+    --yellow: #ffa726;
+    --red: #ef5350;
+    --blue: #42a5f5;
+    --purple: #ab47bc;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+    font-size: 13px;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Header */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 20px;
+    background: var(--bg-card);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .header h1 { font-size: 16px; font-weight: 600; }
+  .header-controls { display: flex; gap: 12px; align-items: center; }
+  .header select, .header input, .header button {
+    font-family: inherit;
+    font-size: 12px;
+    padding: 5px 10px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+  }
+  .header button {
+    cursor: pointer;
+    background: var(--accent);
+    color: #000;
+    border: none;
+    font-weight: 600;
+  }
+  .header button:hover { opacity: 0.85; }
+
+  /* Login screen */
+  .login-screen {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    gap: 12px;
+  }
+  .login-screen input {
+    font-family: inherit;
+    font-size: 14px;
+    padding: 8px 16px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text);
+    width: 300px;
+  }
+  .login-screen button {
+    font-family: inherit;
+    font-size: 14px;
+    padding: 8px 24px;
+    border-radius: 4px;
+    border: none;
+    background: var(--accent);
+    color: #000;
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  /* Main layout */
+  .main {
+    display: grid;
+    grid-template-columns: 240px 1fr;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 8px 0;
+  }
+  .sidebar-title {
+    padding: 6px 16px;
+    font-size: 11px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .user-item {
+    padding: 8px 16px;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-left: 3px solid transparent;
+  }
+  .user-item:hover { background: var(--bg-hover); }
+  .user-item.active {
+    background: var(--bg-hover);
+    border-left-color: var(--accent);
+  }
+  .user-item .uid { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
+  .user-item .count { font-size: 11px; color: var(--text-dim); }
+
+  /* Content */
+  .content {
+    overflow-y: auto;
+    padding: 16px 24px;
+  }
+  .content .placeholder {
+    color: var(--text-dim);
+    text-align: center;
+    margin-top: 100px;
+    font-size: 14px;
+  }
+
+  /* Session group */
+  .session-group { margin-bottom: 24px; }
+  .session-header {
+    font-size: 12px;
+    color: var(--accent);
+    margin-bottom: 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* Trace card */
+  .trace-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-bottom: 8px;
+    overflow: hidden;
+  }
+  .trace-summary {
+    padding: 10px 14px;
+    cursor: pointer;
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+  }
+  .trace-summary:hover { background: var(--bg-hover); }
+  .trace-time { color: var(--text-dim); font-size: 11px; white-space: nowrap; }
+  .trace-latency { font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .trace-query { color: var(--text); flex: 1; }
+  .trace-query .q { color: var(--blue); }
+  .trace-query .a { color: var(--green); }
+  .trace-expand-btn {
+    font-size: 11px;
+    color: var(--text-dim);
+    cursor: pointer;
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  .latency-fast { color: var(--green); }
+  .latency-medium { color: var(--yellow); }
+  .latency-slow { color: var(--red); }
+
+  /* Observation tree */
+  .obs-tree {
+    padding: 8px 14px 14px 28px;
+    border-top: 1px solid var(--border);
+    background: rgba(0,0,0,0.15);
+  }
+  .obs-node { margin: 4px 0; }
+  .obs-node details { margin-left: 0; }
+  .obs-node summary {
+    cursor: pointer;
+    padding: 3px 6px;
+    border-radius: 3px;
+    font-size: 12px;
+    list-style: none;
+  }
+  .obs-node summary::-webkit-details-marker { display: none; }
+  .obs-node summary::before {
+    content: '▸ ';
+    color: var(--text-dim);
+  }
+  .obs-node details[open] > summary::before { content: '▾ '; }
+  .obs-node summary:hover { background: var(--bg-hover); }
+
+  .obs-icon { margin-right: 4px; }
+  .obs-name { font-weight: 600; }
+  .obs-meta { color: var(--text-dim); font-size: 11px; margin-left: 8px; }
+
+  .obs-details {
+    margin-left: 20px;
+    padding: 6px 0 6px 12px;
+    border-left: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .obs-field { margin: 3px 0; }
+  .obs-field-label { color: var(--text-dim); }
+  .obs-field-value {
+    background: rgba(0,0,0,0.2);
+    padding: 4px 8px;
+    border-radius: 3px;
+    margin-top: 2px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 300px;
+    overflow-y: auto;
+  }
+  .obs-children { margin-left: 16px; }
+
+  /* Loading */
+  .loading { color: var(--text-dim); font-style: italic; padding: 8px; }
+</style>
+</head>
+<body>
+
+<!-- Login screen -->
+<div id="login-screen" class="login-screen" style="display:none;">
+  <h2>Debug Trace Viewer</h2>
+  <p style="color:var(--text-dim);">Enter auth token to continue</p>
+  <input type="password" id="token-input" placeholder="AUTH_TOKEN" autofocus>
+  <button onclick="doLogin()">Login</button>
+  <p id="login-error" style="color:var(--red);display:none;"></p>
+</div>
+
+<!-- Main app -->
+<div id="app" style="display:none; flex:1; display:flex; flex-direction:column; height:100vh;">
+  <div class="header">
+    <h1>Debug Trace Viewer</h1>
+    <div class="header-controls">
+      <select id="env-select" onchange="onEnvChange()"></select>
+      <label style="color:var(--text-dim); font-size:11px;">
+        Days: <input type="number" id="days-input" value="7" min="1" max="30" style="width:50px;" onchange="loadUsers()">
+      </label>
+      <button onclick="doLogout()">Logout</button>
+    </div>
+  </div>
+  <div class="main">
+    <div class="sidebar">
+      <div class="sidebar-title">Users</div>
+      <div id="users-list"></div>
+    </div>
+    <div class="content" id="content">
+      <div class="placeholder">Select a user to view traces</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = '';
+let TOKEN = '';
+let CURRENT_ENV = 'development';
+let CURRENT_USER = null;
+
+// --- Auth ---
+
+function doLogin() {
+  TOKEN = document.getElementById('token-input').value.trim();
+  if (!TOKEN) return;
+  sessionStorage.setItem('debug_token', TOKEN);
+  init();
+}
+
+function doLogout() {
+  sessionStorage.removeItem('debug_token');
+  TOKEN = '';
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('login-screen').style.display = 'flex';
+}
+
+// --- API helpers ---
+
+async function apiFetch(path, params = {}) {
+  const url = new URL(path, window.location.origin);
+  Object.entries(params).forEach(([k, v]) => { if (v != null) url.searchParams.set(k, v); });
+  const res = await fetch(url, { headers: { 'Authorization': `Bearer ${TOKEN}` } });
+  if (res.status === 401) { doLogout(); throw new Error('Unauthorized'); }
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+// --- Init ---
+
+async function init() {
+  document.getElementById('login-screen').style.display = 'none';
+  const appEl = document.getElementById('app');
+  appEl.style.display = 'flex';
+
+  try {
+    const envData = await apiFetch('/api/environments');
+    const select = document.getElementById('env-select');
+    select.innerHTML = '';
+    envData.environments.forEach(env => {
+      const opt = document.createElement('option');
+      opt.value = env;
+      opt.textContent = env;
+      if (env === CURRENT_ENV) opt.selected = true;
+      select.appendChild(opt);
+    });
+    await loadUsers();
+  } catch (e) {
+    console.error('Init failed:', e);
+    if (e.message === 'Unauthorized') return;
+    document.getElementById('content').innerHTML = `<div class="placeholder">Error: ${e.message}</div>`;
+  }
+}
+
+function onEnvChange() {
+  CURRENT_ENV = document.getElementById('env-select').value;
+  CURRENT_USER = null;
+  document.getElementById('content').innerHTML = '<div class="placeholder">Select a user to view traces</div>';
+  loadUsers();
+}
+
+// --- Users ---
+
+async function loadUsers() {
+  const days = parseInt(document.getElementById('days-input').value) || 7;
+  const list = document.getElementById('users-list');
+  list.innerHTML = '<div class="loading">Loading users...</div>';
+
+  try {
+    const users = await apiFetch('/api/users', { env: CURRENT_ENV, days_back: days });
+    list.innerHTML = '';
+    if (!users.length) {
+      list.innerHTML = '<div style="padding:16px;color:var(--text-dim);">No traces found</div>';
+      return;
+    }
+    users.forEach(u => {
+      const div = document.createElement('div');
+      div.className = 'user-item' + (CURRENT_USER === u.user_id ? ' active' : '');
+      div.innerHTML = `<span class="uid" title="${esc(u.user_id)}">${esc(u.user_id)}</span><span class="count">${u.trace_count}</span>`;
+      div.onclick = () => selectUser(u.user_id);
+      list.appendChild(div);
+    });
+  } catch (e) {
+    list.innerHTML = `<div style="padding:16px;color:var(--red);">Error: ${e.message}</div>`;
+  }
+}
+
+// --- Sessions & Traces ---
+
+async function selectUser(userId) {
+  CURRENT_USER = userId;
+  // Update active state in sidebar
+  document.querySelectorAll('.user-item').forEach(el => {
+    el.classList.toggle('active', el.querySelector('.uid').textContent === userId);
+  });
+
+  const content = document.getElementById('content');
+  content.innerHTML = '<div class="loading">Loading sessions...</div>';
+
+  try {
+    const data = await apiFetch(`/api/users/${encodeURIComponent(userId)}/sessions`, { env: CURRENT_ENV });
+    content.innerHTML = '';
+
+    if (!data.sessions.length) {
+      content.innerHTML = '<div class="placeholder">No sessions found</div>';
+      return;
+    }
+
+    data.sessions.forEach(session => {
+      const group = document.createElement('div');
+      group.className = 'session-group';
+      group.innerHTML = `<div class="session-header">Session: ${esc(session.session_id)} (${session.trace_count} traces)</div>`;
+
+      session.traces.forEach(trace => {
+        const card = document.createElement('div');
+        card.className = 'trace-card';
+        card.innerHTML = buildTraceCard(trace);
+        group.appendChild(card);
+      });
+
+      content.appendChild(group);
+    });
+  } catch (e) {
+    content.innerHTML = `<div class="placeholder" style="color:var(--red);">Error: ${e.message}</div>`;
+  }
+}
+
+function buildTraceCard(trace) {
+  const time = trace.timestamp ? new Date(trace.timestamp).toLocaleTimeString() : '—';
+  const input = extractText(trace.input) || '—';
+  const output = extractText(trace.output) || '—';
+
+  return `
+    <div class="trace-summary" onclick="toggleDetail(this, '${esc(trace.id)}')">
+      <span class="trace-time">${time}</span>
+      <div class="trace-query">
+        <div class="q">Q: ${esc(truncate(input, 120))}</div>
+        <div class="a">A: ${esc(truncate(output, 120))}</div>
+      </div>
+      <span class="trace-expand-btn">&#9654; details</span>
+    </div>`;
+}
+
+async function toggleDetail(el, traceId) {
+  const card = el.closest('.trace-card');
+  const existing = card.querySelector('.obs-tree');
+  if (existing) {
+    existing.remove();
+    el.querySelector('.trace-expand-btn').innerHTML = '&#9654; details';
+    return;
+  }
+
+  el.querySelector('.trace-expand-btn').innerHTML = '&#9660; loading...';
+
+  try {
+    const data = await apiFetch(`/api/traces/${encodeURIComponent(traceId)}`);
+    const treeDiv = document.createElement('div');
+    treeDiv.className = 'obs-tree';
+
+    // Trace-level info
+    const latencyHtml = data.latency != null
+      ? `<span class="${latencyClass(data.latency)}">${(data.latency).toFixed(2)}s</span>`
+      : '';
+    const costHtml = data.total_cost != null ? `$${data.total_cost.toFixed(5)}` : '';
+
+    let header = `<div style="margin-bottom:8px; font-size:11px; color:var(--text-dim);">`;
+    if (latencyHtml) header += `Latency: ${latencyHtml} `;
+    if (costHtml) header += `| Cost: ${costHtml} `;
+    if (data.tags.length) header += `| Tags: ${data.tags.join(', ')}`;
+    header += `</div>`;
+
+    treeDiv.innerHTML = header + buildObsTree(data.observations);
+    card.appendChild(treeDiv);
+    el.querySelector('.trace-expand-btn').innerHTML = '&#9660; details';
+  } catch (e) {
+    el.querySelector('.trace-expand-btn').innerHTML = '&#9654; error';
+    console.error(e);
+  }
+}
+
+// --- Observation tree rendering ---
+
+function buildObsTree(observations) {
+  if (!observations || !observations.length) return '<div style="color:var(--text-dim);">No observations</div>';
+  return observations.map(obs => buildObsNode(obs)).join('');
+}
+
+function buildObsNode(obs) {
+  const icon = obsIcon(obs);
+  const name = esc(obs.name || obs.type || '?');
+  const latency = obs.latency != null ? `${(obs.latency).toFixed(2)}s` : '';
+  const latencyCls = obs.latency != null ? latencyClass(obs.latency) : '';
+
+  const label = classifyObservation(obs);
+
+  const meta = [];
+  if (obs.model) meta.push(obs.model);
+  if (obs.tokens && Object.keys(obs.tokens).length) {
+    const t = obs.tokens;
+    const total = t.total || t.totalTokens || (t.input || 0) + (t.output || 0);
+    if (total) meta.push(`${total} tok`);
+  }
+  if (latency) meta.push(`<span class="${latencyCls}">${latency}</span>`);
+  if (obs.cost != null) meta.push(`$${obs.cost.toFixed(5)}`);
+
+  const metaHtml = meta.length ? `<span class="obs-meta">${meta.join(' · ')}</span>` : '';
+
+  const detailsContent = buildObsDetails(obs);
+  const childrenHtml = obs.children && obs.children.length
+    ? `<div class="obs-children">${obs.children.map(c => buildObsNode(c)).join('')}</div>`
+    : '';
+
+  return `
+    <div class="obs-node">
+      <details>
+        <summary>
+          <span class="obs-icon">${icon}</span>
+          <span class="obs-name">${label}: ${name}</span>
+          ${metaHtml}
+        </summary>
+        <div class="obs-details">
+          ${detailsContent}
+        </div>
+        ${childrenHtml}
+      </details>
+    </div>`;
+}
+
+function classifyObservation(obs) {
+  const type = (obs.type || '').toUpperCase();
+  const name = (obs.name || '').toLowerCase();
+
+  // LLM generations
+  if (type === 'GENERATION') {
+    if (obs.model) return `LLM (${obs.model})`;
+    return 'LLM';
+  }
+
+  // Explicit tool type
+  if (type === 'TOOL') return `Tool: ${obs.name || '?'}`;
+
+  // Dispatcher / router
+  if (name.includes('dispatch') || name.includes('router') || name.includes('route_workflow'))
+    return 'Dispatcher';
+
+  // Known agents by sub-graph name
+  const agents = {
+    'navigation': 'Nav Agent',
+    'nav_v3': 'Nav Agent',
+    'navigation_v3': 'Nav Agent',
+    'music': 'Music Agent',
+    'calendar': 'Calendar Agent',
+    'messaging': 'Messaging Agent',
+    'favorites': 'Favorites Agent',
+    'onboarding': 'Onboarding',
+    'free': 'Free Agent',
+    'small_talk': 'Small Talk',
+  };
+  for (const [key, label] of Object.entries(agents)) {
+    if (name.includes(key)) return label;
+  }
+
+  // Known tool patterns (spans wrapping tool execution)
+  const toolPatterns = [
+    'find_places', 'get_route', 'geocode', 'search_place', 'get_location',
+    'show_screen', 'show-screen', 'play_music', 'send_message',
+    'add_waypoint', 'remove_waypoint', 'create_event', 'update_event',
+    'get_calendar', 'leave_', 'cancel_',
+  ];
+  for (const pat of toolPatterns) {
+    if (name.includes(pat)) return `Tool: ${obs.name}`;
+  }
+
+  // Agent nodes
+  if (name.includes('agent_node')) return 'Agent Node';
+  if (name.includes('start_node')) return 'Start';
+  if (name.includes('sync_to_ui') || name.includes('sync_ui')) return 'Sync UI';
+  if (name.includes('user_input') || name.includes('wait_user')) return 'Wait Input';
+  if (name.includes('agent_say') || name.includes('tts')) return 'TTS';
+
+  // Chain type (LangGraph internal)
+  if (type === 'CHAIN') {
+    if (obs.name) return obs.name;
+    return 'Chain';
+  }
+
+  // Fallback: use the name itself or type
+  if (obs.name) return obs.name;
+  return 'Span';
+}
+
+function obsIcon(obs) {
+  const label = classifyObservation(obs);
+
+  if (label.startsWith('LLM')) return '&#129302;';         // robot
+  if (label.startsWith('Tool')) return '&#128295;';         // wrench
+  if (label === 'Dispatcher') return '&#128256;';           // shuffle
+  if (label.includes('Agent')) return '&#129497;';          // mage
+  if (label === 'TTS') return '&#128264;';                  // speaker
+  if (label === 'Sync UI') return '&#128241;';              // phone
+  if (label === 'Wait Input') return '&#9208;';             // pause
+  if (label === 'Start') return '&#9654;';                  // play
+  if (label === 'Chain' || obs.type === 'CHAIN') return '&#128279;';  // chain link
+  return '&#128312;';                                                 // circle
+}
+
+function buildObsDetails(obs) {
+  let html = '';
+  if (obs.input != null) {
+    html += `<div class="obs-field">
+      <div class="obs-field-label">Input:</div>
+      <div class="obs-field-value">${esc(formatValue(obs.input))}</div>
+    </div>`;
+  }
+  if (obs.output != null) {
+    html += `<div class="obs-field">
+      <div class="obs-field-label">Output:</div>
+      <div class="obs-field-value">${esc(formatValue(obs.output))}</div>
+    </div>`;
+  }
+  if (obs.tokens && Object.keys(obs.tokens).length) {
+    html += `<div class="obs-field">
+      <div class="obs-field-label">Usage:</div>
+      <div class="obs-field-value">${esc(JSON.stringify(obs.tokens, null, 2))}</div>
+    </div>`;
+  }
+  return html || '<div style="color:var(--text-dim);">No details</div>';
+}
+
+// --- Helpers ---
+
+function latencyClass(seconds) {
+  if (seconds < 0.5) return 'latency-fast';
+  if (seconds < 2) return 'latency-medium';
+  return 'latency-slow';
+}
+
+function extractText(value) {
+  if (value == null) return null;
+  if (typeof value === 'string') return value;
+  if (typeof value === 'object') {
+    // Common patterns from LangGraph traces
+    if (value.query) return value.query;
+    if (value.text) return value.text;
+    if (value.content) return value.content;
+    if (value.response) return value.response;
+    if (value.message) return value.message;
+    return JSON.stringify(value);
+  }
+  return String(value);
+}
+
+function formatValue(value) {
+  if (value == null) return 'null';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'object') return JSON.stringify(value, null, 2);
+  return String(value);
+}
+
+function truncate(str, len) {
+  if (!str) return str;
+  return str.length > len ? str.slice(0, len) + '...' : str;
+}
+
+function esc(str) {
+  if (!str) return '';
+  const div = document.createElement('div');
+  div.textContent = String(str);
+  return div.innerHTML;
+}
+
+// --- Startup ---
+
+window.addEventListener('DOMContentLoaded', () => {
+  TOKEN = sessionStorage.getItem('debug_token') || '';
+  if (TOKEN) {
+    init();
+  } else {
+    document.getElementById('login-screen').style.display = 'flex';
+  }
+});
+</script>
+
+</body>
+</html>
